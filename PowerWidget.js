@@ -12,7 +12,7 @@
  * Run the script inside the Scriptable app to set up devices.
  */
 
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 const CONFIG_KEY = "power-widget.config";
 const CONFIG_MARKER = "power-widget.configured";
 const CACHE_FILE = "power-widget-cache.json";
@@ -224,6 +224,9 @@ const I18N = {
     "dev.turnOff": "🚫 Не використовувати цю станцію",
     "dev.turnOn": "✅ Використовувати цю станцію",
     "menu.refreshNow": "🔄 Оновити дані зараз",
+    "refresh.done": "🔄 Оновлено о {time}",
+    "refresh.failed": "не вдалося оновити",
+    "refresh.cached": "збережений графік",
     "hero.stored": "Запас ≈ {v}",
     "chart.title": "Заряд за {h} год",
     "chart.now": "зараз",
@@ -551,6 +554,9 @@ const I18N = {
     "dev.turnOff": "🚫 Don't use this station",
     "dev.turnOn": "✅ Use this station",
     "menu.refreshNow": "🔄 Refresh data now",
+    "refresh.done": "🔄 Refreshed at {time}",
+    "refresh.failed": "couldn't refresh",
+    "refresh.cached": "saved schedule",
     "hero.stored": "Stored ≈ {v}",
     "chart.title": "Charge, last {h} h",
     "chart.now": "now",
@@ -4402,9 +4408,10 @@ async function chooseStations(cfg) {
   }
 }
 
-// Manual refresh: fetch everything now and show it. The home-screen widgets redraw from these fresh readings
-// the next time iOS reloads them — normally right after leaving the app, but that moment is iOS's call.
-async function refreshNow(cfg, family) {
+// Manual refresh: fetch everything now, quietly. Returns a short report for the top of the menu
+// ("Оновлено 11:37 · Gendome 92% · Світла немає до 14:00"). The home-screen widgets redraw from these
+// readings the next time iOS reloads them — usually right after leaving the app, but that moment is iOS's call.
+async function refreshNow(cfg) {
   const octx = { dirty: false, force: true };
   const [views, outage] = await Promise.all([loadAll(cfg), loadOutage(cfg, octx)]);
   if (octx.dirty) saveConfig(cfg);
@@ -4414,14 +4421,14 @@ async function refreshNow(cfg, family) {
   } catch (_) {
     // never blocks the refresh
   }
-  const fam = ["small", "medium", "large"].includes(normalizeFamily(family)) ? normalizeFamily(family) : "large";
-  const w = buildWidget(views, fam, { refreshMin: cfg.refreshMin, show: cfg.show, big: cfg.big, history: readJsonFile(HISTORY_FILE), outage });
-  try {
-    Script.setWidget(w); // asks Scriptable to hand the fresh picture to the widgets where it supports that
-  } catch (_) {
-    // preview only
+  const parts = [];
+  for (const v of views.filter((x) => !x.demo)) {
+    if (isBroken(v)) parts.push(`⚠️ ${v.name}: ${v.error || stateLabel(v)}`);
+    else if (v.stale) parts.push(`⚠️ ${v.name}: ${t("refresh.failed")}`);
+    else if (v.soc != null) parts.push(`${v.name} ${v.soc}%${timeText(v) ? ` · ${timeText(v)}` : ""}`);
   }
-  await (fam === "small" ? w.presentSmall() : fam === "medium" ? w.presentMedium() : w.presentLarge());
+  if (outage) parts.push(`${outageLine(outage).text}${outage.stale ? ` (⚠️ ${t("refresh.cached")})` : ""}`);
+  return [t("refresh.done", { time: fmtClock(Date.now()) }), ...parts].join("\n");
 }
 
 async function chooseOutageProvider(cfg, current) {
@@ -4620,12 +4627,14 @@ async function setupUpdate(cfg) {
   return false;
 }
 
-async function appMenu(cfg) {
+async function appMenu(cfg, notice = "") {
   for (;;) {
     const actions = [];
     const labels = [];
     const add = (label, fn) => { labels.push(label); actions.push(fn); };
-    add(t("menu.refreshNow"), () => refreshNow(cfg, "large"));
+    add(t("menu.refreshNow"), async () => {
+      notice = await refreshNow(cfg).catch((e) => `⚠️ ${(e && e.message) || e}`);
+    });
     add(t("live.menu"), () => liveMode(cfg));
     add(t("menu.previewMedium"), () => preview(cfg, "medium"));
     add(t("menu.previewSmall"), () => preview(cfg, "small"));
@@ -4666,7 +4675,7 @@ async function appMenu(cfg) {
 
     const a = new Alert();
     a.title = t("menu.title");
-    a.message = t("menu.message", { v: VERSION });
+    a.message = notice ? `${notice}\n\n${t("menu.message", { v: VERSION })}` : t("menu.message", { v: VERSION });
     labels.forEach((l) => a.addAction(l));
     a.addDestructiveAction(t("menu.reset"));
     a.addCancelAction(t("done"));
@@ -4729,15 +4738,9 @@ async function main() {
     // opened in the app: look for a newer version at most once a day
     if (cfg.updateUrl && Date.now() - (readJsonFile(UPDATE_FILE).checkedAt || 0) > 24 * 3600 * 1000 && (await checkUpdate(cfg, false))) return;
     const q = (args && args.queryParameters) || {};
-    if (q.act === "refresh") {
-      // opened by a tap on a widget
-      try {
-        await refreshNow(cfg, q.fam);
-      } catch (e) {
-        await info(t("menu.refreshNow"), String((e && e.message) || e));
-      }
-    }
-    await appMenu(cfg);
+    // opened by a tap on a widget: refresh quietly, then straight to the menu with what was fetched
+    const notice = q.act === "refresh" ? await refreshNow(cfg).catch((e) => `⚠️ ${(e && e.message) || e}`) : "";
+    await appMenu(cfg, notice);
     return;
   }
   let w;
