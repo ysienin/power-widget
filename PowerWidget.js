@@ -12,7 +12,7 @@
  * Run the script inside the Scriptable app to set up devices.
  */
 
-const VERSION = "1.5.1";
+const VERSION = "1.7.0";
 const CONFIG_KEY = "power-widget.config";
 const CONFIG_MARKER = "power-widget.configured";
 const CACHE_FILE = "power-widget-cache.json";
@@ -32,8 +32,12 @@ const EST_EFFICIENCY = 0.9;
 const TIMEOUT_S = 12;
 const MAX_DEVICES = 4;
 
+// Where newer versions of this script are published; "⬇️ Оновлення скрипта" in the menu changes or clears it.
+const DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/ysienin/power-widget/master/PowerWidget.js";
+
 const DEFAULT_CONFIG = {
   lang: "auto",
+  updateUrl: DEFAULT_UPDATE_URL,
   refreshMin: 5,
   show: "active", // "active": only stations in use (one fills the widget) | "all"
   alerts: { enabled: true, low: 20, critical: 10 },
@@ -136,6 +140,10 @@ const I18N = {
     "outage.header": "Відключення світла",
     "outage.ahead": "Сьогодні ще вимкнуть",
     "outage.aheadShort": "далі:",
+    "outage.beyondUnknown": "далі графіка ще немає",
+    "legend.on": "є світло",
+    "legend.off": "немає",
+    "legend.maybe": "можливо",
     "outage.shortNone": "без відключень",
     "outage.shortEmergency": "аварійні",
     "outage.onNoneToday": "Сьогодні без відключень",
@@ -163,6 +171,9 @@ const I18N = {
     "outage.streetPh": "Назва вулиці",
     "outage.find": "Знайти",
     "outage.min3": "Потрібно щонайменше 3 літери.",
+    "outage.typeSome": "Введіть кілька літер назви.",
+    "outage.tooMany": "Знайдено {n} — введіть більше літер.",
+    "webform.close": "Збережено. Закрийте це вікно.",
     "outage.notFound": "Нічого не знайдено",
     "outage.notFoundStreet": "Спробуйте іншу частину назви або нову назву вулиці.",
     "outage.notFoundHouse": "Спробуйте ввести номер інакше, напр. «10Б» або «10/2».",
@@ -190,6 +201,8 @@ const I18N = {
     "kiroe.badResponse": "kiroe.com.ua: несподівана відповідь (можливо, перевірка Cloudflare)",
     "kiroe.pickOffice": "Підрозділ обленерго (район)",
     "kiroe.noOffices": "На сторінці kiroe.com.ua не знайшовся список районів.",
+    "kiroe.officeNote": "Перші літери назви району, напр. «Новоарх».",
+    "kiroe.manualNote": "Пошук за адресою не спрацював. Номер черги видно на kiroe.com.ua після вибору адреси («вашу адресу включено до черги …») — його можна ввести вручну.",
     "kiroe.cityTitle": "Населений пункт",
     "kiroe.cityNote": "Перші літери назви, напр. «Олекс».",
     "kiroe.cityPh": "Населений пункт",
@@ -198,14 +211,19 @@ const I18N = {
     "kiroe.noGroupForHouse": "kiroe.com.ua не повернув чергу для цього будинку",
     "kiroe.emptyAnswer": "kiroe.com.ua віддав порожній графік — показую останній відомий",
     "kiroe.log": "Останні відповіді сайту:",
-    "menu.kiroeLog": "🩺 Журнал відповідей сайту (копіюється)",
+    "menu.outageDiag": "🩺 Діагностика графіка (копіюється)",
     "kiroe.foundNote": "{addr}. Графік з'явиться у віджеті після оновлення.",
     "outage.groupOff": "відключень для черги немає",
-    "menu.show": "🎯 У віджеті: {mode}",
-    "show.active": "лише активні станції",
-    "show.all": "усі станції",
-    "show.title": "Які станції показувати у віджеті",
-    "show.note": "Активні — ті, що зараз живлять навантаження або заряджаються. Якщо активна одна, вона займає весь віджет. Коли всі в очікуванні, показуються всі. Параметр віджета all завжди показує всі, 1–4 — одну вибрану.",
+    "menu.show": "🎯 Станції: {mode}",
+    "show.active": "лише активні",
+    "show.all": "усі ввімкнені",
+    "show.title": "Які станції використовувати",
+    "show.note": "Торкніться станції, щоб увімкнути або вимкнути її. Вимкнена не опитується і не показується ніде: ні у віджетах, ні в сповіщеннях.\n\nРежим «лише активні» показує ті, що зараз заряджаються або живлять навантаження (одна активна займає весь віджет); коли всі в очікуванні — показуються всі ввімкнені.\n\nДля окремого віджета: параметр 2 — лише друга станція, 1,3 — перша й третя, all — усі.",
+    "show.mode": "Режим: {mode}",
+    "dev.off": "вимкнено",
+    "dev.turnOff": "🚫 Не використовувати цю станцію",
+    "dev.turnOn": "✅ Використовувати цю станцію",
+    "menu.refreshNow": "🔄 Оновити дані зараз",
     "hero.stored": "Запас ≈ {v}",
     "chart.title": "Заряд за {h} год",
     "chart.now": "зараз",
@@ -267,6 +285,9 @@ const I18N = {
     "update.doneNote": "Закрийте скрипт і запустіть його знову. Віджети оновляться самі.",
     "update.notifyBody": "Торкніться, щоб відкрити скрипт і оновити.",
     "update.statusOn": "увімкнено",
+    "update.noPath": "Не вдалося знайти файл скрипта — оновіть вручну.",
+    "say.noStations": "Станції не налаштовано.",
+    "say.station": "{name}: {soc} відсотків{rest}",
     "menu.lang": "🌐 Мова: {lang}",
     "menu.langAuto": "Авто (як в iOS)",
     "menu.reset": "Скинути налаштування",
@@ -446,6 +467,10 @@ const I18N = {
     "outage.header": "Power outages",
     "outage.ahead": "Still ahead today",
     "outage.aheadShort": "next:",
+    "outage.beyondUnknown": "nothing published beyond that yet",
+    "legend.on": "power",
+    "legend.off": "outage",
+    "legend.maybe": "possible",
     "outage.shortNone": "no outages",
     "outage.shortEmergency": "emergency",
     "outage.onNoneToday": "No outages today",
@@ -473,6 +498,9 @@ const I18N = {
     "outage.streetPh": "Street name",
     "outage.find": "Find",
     "outage.min3": "At least 3 letters are needed.",
+    "outage.typeSome": "Type a few letters of the name.",
+    "outage.tooMany": "{n} found — type more letters.",
+    "webform.close": "Saved. Close this window.",
     "outage.notFound": "Nothing found",
     "outage.notFoundStreet": "Try another part of the name or the street's new name.",
     "outage.notFoundHouse": "Try writing the number differently, e.g. «10Б» or «10/2».",
@@ -500,6 +528,8 @@ const I18N = {
     "kiroe.badResponse": "kiroe.com.ua: unexpected answer (maybe a Cloudflare check)",
     "kiroe.pickOffice": "Utility office (district)",
     "kiroe.noOffices": "No district list found on kiroe.com.ua.",
+    "kiroe.officeNote": "First letters of the district name.",
+    "kiroe.manualNote": "The address search didn't work. Your queue number is shown on kiroe.com.ua after you pick the address — you can type it in instead.",
     "kiroe.cityTitle": "Town / village",
     "kiroe.cityNote": "First letters of the name, e.g. «Олекс».",
     "kiroe.cityPh": "Town / village",
@@ -508,14 +538,19 @@ const I18N = {
     "kiroe.noGroupForHouse": "kiroe.com.ua returned no queue for this building",
     "kiroe.emptyAnswer": "kiroe.com.ua returned an empty schedule — showing the last known one",
     "kiroe.log": "Latest answers from the site:",
-    "menu.kiroeLog": "🩺 Site answer log (copied)",
+    "menu.outageDiag": "🩺 Schedule diagnostics (copied)",
     "kiroe.foundNote": "{addr}. The schedule shows up in the widget after its next refresh.",
     "outage.groupOff": "no outages for this queue",
-    "menu.show": "🎯 Widget shows: {mode}",
-    "show.active": "active stations only",
-    "show.all": "all stations",
-    "show.title": "Which stations the widget shows",
-    "show.note": "Active = powering a load or charging right now. A single active station fills the whole widget. When all are idle, all are shown. Widget parameter all always shows all, 1–4 picks one.",
+    "menu.show": "🎯 Stations: {mode}",
+    "show.active": "active only",
+    "show.all": "all enabled",
+    "show.title": "Which stations to use",
+    "show.note": "Tap a station to turn it on or off. A station that is off isn't polled or shown anywhere: not in widgets, not in alerts.\n\n“Active only” shows the ones charging or powering a load right now (a single active one fills the widget); when all are idle, all enabled ones are shown.\n\nPer widget: parameter 2 = the second station only, 1,3 = the first and third, all = all.",
+    "show.mode": "Mode: {mode}",
+    "dev.off": "off",
+    "dev.turnOff": "🚫 Don't use this station",
+    "dev.turnOn": "✅ Use this station",
+    "menu.refreshNow": "🔄 Refresh data now",
     "hero.stored": "Stored ≈ {v}",
     "chart.title": "Charge, last {h} h",
     "chart.now": "now",
@@ -577,6 +612,9 @@ const I18N = {
     "update.doneNote": "Close the script and run it again. Widgets refresh on their own.",
     "update.notifyBody": "Tap to open the script and update.",
     "update.statusOn": "on",
+    "update.noPath": "Couldn't locate the script file — update manually.",
+    "say.noStations": "No stations set up.",
+    "say.station": "{name}: {soc} percent{rest}",
     "menu.lang": "🌐 Language: {lang}",
     "menu.langAuto": "Auto (iOS language)",
     "menu.reset": "Reset settings",
@@ -1324,6 +1362,7 @@ async function fetchYasno(cfg, ctx) {
     updatedAt: g.updatedOn ? Date.parse(g.updatedOn) : Date.now(),
     fetchedAt: Date.now(),
     days: [yasnoDay(g.today), yasnoDay(g.tomorrow)].filter(Boolean),
+    raw: g,
   };
 }
 
@@ -1356,7 +1395,8 @@ async function kiroeOpenSession() {
   if (!token) throw new Error(res.status >= 400 ? `kiroe.com.ua: HTTP ${res.status}` : t("kiroe.noToken"));
   const cookie = res.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
   const offices = [];
-  const sel = html.match(/<select[^>]*id\s*=\s*["']fn_office["'][^>]*>([\s\S]*?)<\/select>/i);
+  const sel = html.match(/<select[^>]*id\s*=\s*["']fn_office["'][^>]*>([\s\S]*?)<\/select>/i) ||
+    html.match(/<select[^>]*(?:id|name)\s*=\s*["'][^"']*office[^"']*["'][^>]*>([\s\S]*?)<\/select>/i);
   if (sel) {
     for (const m of sel[1].matchAll(/<option[^>]*value\s*=\s*["']?(\d+)["']?[^>]*>([\s\S]*?)<\/option>/gi)) offices.push({ id: m[1], name: htmlText(m[2]) });
   }
@@ -1461,25 +1501,34 @@ async function fetchKiroe(cfg, ctx = {}) {
   const graphs = await kiroeApi("/actual-gpv-graphs", {}, null, true);
   const today = dayKey(new Date()); // the site shows only "Сьогодні"
   let day;
+  const now = Date.now();
+  let emptySince = null;
+  let lastOutageAt = sameSource ? cached.lastOutageAt || 0 : 0;
   if (isEmptyData(graphs)) {
-    // empty even with a fresh session. If today's schedule we already have still has outages ahead,
-    // the empty answer is more likely a hiccup than a cancellation: keep the schedule, marked as cached.
+    // Empty even with a fresh session. The site shows "Відключень не заплановано" for this, but an overloaded
+    // or not-yet-published schedule looks exactly the same, so the widget doesn't claim "no outages" at once:
+    //  • today's known schedule still has outages ahead → keep it, marked as cached, for up to 2 hours;
+    //  • outages were in force within the last 36 hours → "waiting for the schedule" for up to 6 hours;
+    //  • otherwise (quiet days, or empty for long enough) → no outages.
+    emptySince = (sameSource && cached.emptySince) || now;
+    const emptyFor = now - emptySince;
     const known = sameSource && (cached.days || []).find((d) => d.date === today);
-    const outagesAhead = known && known.slots && known.slots.some((x, i) => x !== "on" && (i + 1) * (86400000 / known.slots.length) > Date.now() - dayStart(today));
-    // …but not forever: an empty answer that holds for half an hour is a real "no outages"
-    const emptySince = cached.emptySince || Date.now();
-    if (outagesAhead && Date.now() - emptySince < 30 * 60 * 1000) {
+    const outagesAhead = known && known.slots && known.slots.some((x, i) => x !== "on" && (i + 1) * (86400000 / known.slots.length) > now - dayStart(today));
+    if (outagesAhead && emptyFor < 2 * 3600 * 1000) {
       writeJsonFile(OUTAGE_FILE, Object.assign({}, cached, { emptySince }));
       throw new Error(t("kiroe.emptyAnswer"));
     }
-    day = { date: today, status: "none", slots: Array(48).fill("on") }; // the site: "Відключень не заплановано"
+    if (now - lastOutageAt < 36 * 3600 * 1000 && emptyFor < 6 * 3600 * 1000) day = { date: today, status: "waiting", slots: null };
+    else day = { date: today, status: "none", slots: Array(48).fill("on") };
   } else if (graphs[group]) {
     day = kiroeDay(graphs[group], today);
     if (!day) throw new Error(t("kiroe.badResponse"));
+    if (day.status === "schedule") lastOutageAt = now;
   } else {
     throw new Error(t("outage.noGroup", { g: group }));
   }
-  return { group, updatedAt: Date.now(), fetchedAt: Date.now(), days: [day] };
+  const raw = isEmptyData(graphs) ? graphs : { groups: Object.keys(graphs), times: graphs[group] && graphs[group].times };
+  return { group, updatedAt: now, fetchedAt: now, days: [day], emptySince, lastOutageAt, raw };
 }
 
 const OUTAGE_PROVIDERS = { yasno: fetchYasno, kiroe: fetchKiroe };
@@ -1526,7 +1575,7 @@ function loadConfig(strict) {
     if (Keychain.contains(CONFIG_KEY)) {
       const c = JSON.parse(Keychain.get(CONFIG_KEY));
       if (c && Array.isArray(c.devices)) {
-        cfg = Object.assign({ refreshMin: 5, lang: "auto", show: "active" }, c);
+        cfg = Object.assign({ refreshMin: 5, lang: "auto", show: "active", updateUrl: DEFAULT_UPDATE_URL }, c);
         cfg.alerts = Object.assign({}, DEFAULT_CONFIG.alerts, c.alerts);
         // the plain file is the newer copy of the outage settings: a locked-phone refresh may have updated the queue there
         const pub = readJsonFile(PUBLIC_FILE);
@@ -1692,10 +1741,16 @@ async function loadOne(dev, cache, ctx) {
   }
 }
 
+// The stations the user keeps in use, with their position in the menu (1-based; widget parameters count by it).
+// A station switched off in "🎯 У віджеті" isn't polled at all: no widget, no alerts, no live mode.
+function usedDevices(cfg) {
+  return cfg.devices.slice(0, MAX_DEVICES).map((dev, i) => ({ dev, index: i + 1 })).filter((x) => !x.dev.hidden);
+}
+
 async function loadAll(cfg) {
   const cache = readCache();
   const ctx = { dirty: false };
-  const views = await Promise.all(cfg.devices.slice(0, MAX_DEVICES).map((dev) => loadOne(dev, cache, ctx)));
+  const views = await Promise.all(usedDevices(cfg).map(async ({ dev, index }) => Object.assign(await loadOne(dev, cache, ctx), { index })));
   writeCache(cache);
   if (ctx.dirty) saveConfig(cfg);
   recordHistory(views);
@@ -1806,15 +1861,85 @@ function levelColor(soc) {
 const levelHex = (soc) => (soc == null ? "#8E8E93" : soc >= 50 ? "#30C85E" : soc >= 20 ? "#FFB000" : "#FF453A");
 
 // Approximate widget sizes (pt) from the screen width; iOS doesn't expose them to scripts.
+// Home-screen widget sizes in points, by screen size (Apple's table): [screenW, screenH, small, mediumW, largeH].
+// iOS doesn't tell scripts the size, and Display Zoom reports a smaller screen — the table follows that too.
+const WIDGET_TABLE = [
+  [440, 956, 170, 364, 382], [430, 932, 170, 364, 382], [428, 926, 170, 364, 382], [414, 896, 169, 360, 379],
+  [414, 736, 159, 348, 357], [402, 874, 162, 346, 363], [393, 852, 158, 338, 354], [390, 844, 158, 338, 354],
+  [375, 812, 155, 329, 345], [375, 667, 148, 321, 324], [360, 780, 155, 329, 345], [320, 568, 141, 292, 311],
+];
+const TALL_RATIO = 1.63; // the extra-large portrait widget of iOS 27, measured on a 390-pt screen: 338 × 552
+
 function widgetSizes() {
   let sw = 390;
+  let sh = 844;
   try {
-    const s = Device.screenSize();
-    sw = Math.min(s.width, s.height);
+    const sz = Device.screenSize();
+    sw = Math.min(sz.width, sz.height);
+    sh = Math.max(sz.width, sz.height);
   } catch (_) {
     // keep default
   }
-  return { small: Math.min(170, Math.round(sw * 0.4)), wide: Math.min(364, Math.round(sw * 0.85)) };
+  let row = WIDGET_TABLE.find((x) => x[0] === sw && x[1] === sh) || WIDGET_TABLE.find((x) => x[0] === sw);
+  if (!row) {
+    // unknown screen (iPad, future phones): scale the nearest narrower phone, never wider than the real thing
+    const base = WIDGET_TABLE.find((x) => x[0] <= sw) || WIDGET_TABLE[WIDGET_TABLE.length - 1];
+    const k = Math.min(1, sw / base[0]);
+    row = [sw, sh, Math.round(base[2] * k), Math.round(base[3] * k), Math.round(base[4] * k)];
+  }
+  return { small: row[2], wide: row[3], mediumH: row[2], largeH: row[4], tallH: Math.round(row[3] * TALL_RATIO) };
+}
+
+// Box of the widget being drawn. `tall` = the portrait extra-large size (phones only; on iPad "extraLarge" is a wide one).
+function widgetBox(family0) {
+  const z = widgetSizes();
+  const f = String(family0 || "");
+  let phone = true;
+  try {
+    phone = Device.isPhone();
+  } catch (_) {
+    // assume a phone
+  }
+  if (/portrait/i.test(f) || (/extraLarge/i.test(f) && phone)) return { w: z.wide, h: z.tallH, tall: true };
+  const fam = normalizeFamily(f);
+  if (fam === "small") return { w: z.small, h: z.small, tall: false };
+  if (fam === "large") return { w: z.wide, h: z.largeH, tall: false };
+  return { w: z.wide, h: z.mediumH, tall: false };
+}
+
+// ── Fitting text ──
+// Widget text that doesn't fit is cut with "…" (minimumScaleFactor proved unreliable inside stacks), so sizes
+// are chosen here: a rough per-character width model of the system font, a little on the generous side.
+const CHAR_EM = [
+  [/[ ]/, 0.27], [/[.,:;·'’!|]/, 0.29], [/[0-9]/, 0.63], [/[%≈]/, 0.82], [/[–—−+=<>?]/, 0.62], [/[()«»"/-]/, 0.4],
+  [/[МШЩЖЮЫФ]/, 0.9], [/[мшщжюыф]/, 0.8], [/[A-ZА-ЯІЇЄҐ]/, 0.7], [/[itlfjrІіїl]/, 0.36], [/[mw]/, 0.85], [/[a-zа-яієґ]/, 0.58],
+];
+
+function textWidth(text, size, weight = "regular") {
+  let em = 0;
+  for (const ch of String(text)) {
+    const hit = CHAR_EM.find(([re]) => re.test(ch));
+    em += hit ? hit[1] : 0.7;
+  }
+  const bold = /bold|rounded$/.test(weight) ? 1.07 : /semibold|medium|roundedMedium/.test(weight) ? 1.03 : 1;
+  return em * size * bold;
+}
+
+// Largest size ≤ max at which `text` fits `width` on `lines` lines (never below `min`).
+function fitSize(text, max, width, weight, min = 9, lines = 1) {
+  const need = textWidth(text, max, weight);
+  const room = width * (lines > 1 ? lines * 0.88 : 1); // wrapped lines never fill completely
+  return need <= room ? max : Math.max(min, Math.floor(((max * room) / need) * 2) / 2);
+}
+
+// addText that picks its own size for the width it gets.
+function addFit(stack, text, max, width, color = COLORS.text, weight = "regular", opts = {}) {
+  const lines = opts.lines || 1;
+  const size = fitSize(text, max, width, weight, opts.min || 9, lines);
+  const tx = addText(stack, text, size, color, weight);
+  tx.lineLimit = lines;
+  tx.minimumScaleFactor = 0.85;
+  return tx;
 }
 
 function font(weight, size) {
@@ -2260,14 +2385,16 @@ function heroHeader(w, v) {
 }
 
 // Big time (or the load when there is no time), with what it means underneath.
-function heroHeadline(parent, v, size) {
+function heroHeadline(parent, v, size, width = 0) {
   if (isBroken(v)) {
     const tx = addText(parent, v.error || stateLabel(v), 13, v.state === "error" ? COLORS.red : COLORS.sub, "medium");
     tx.lineLimit = 2;
     return;
   }
   const time = timeText(v);
-  addText(parent, time || fmtW(v.outW || 0), size, COLORS.text, "bold");
+  const main = time || fmtW(v.outW || 0);
+  if (width > 0) addFit(parent, main, size, width, COLORS.text, "bold", { min: 15 });
+  else addText(parent, main, size, COLORS.text, "bold");
   addText(parent, time ? (v.minutesKind === "toFull" ? t("toFull") : t("toEmpty")) : t("loadLower"), 12, COLORS.sub, "medium");
 }
 
@@ -2291,11 +2418,14 @@ function mediumHero(w, v, opts = {}) {
   w.addSpacer(8);
   const row = w.addStack();
   row.centerAlignContent();
-  ring(row, v, 76, 8, 22);
+  const box = opts.box || widgetBox("medium");
+  const ticks = Boolean(opts.footer) && box.h >= 155; // room for the hours under the bar
+  const ringSize = opts.footer ? (ticks ? 64 : 70) : 76;
+  ring(row, v, ringSize, ringSize > 70 ? 8 : 7, ringSize > 70 ? 22 : 19);
   row.addSpacer(14);
   const info = row.addStack();
   info.layoutVertically();
-  heroHeadline(info, v, 24);
+  heroHeadline(info, v, 24, box.w - 28 - ringSize - 14);
   if (!isBroken(v)) {
     info.addSpacer(6);
     heroFlows(info, v, 11);
@@ -2308,7 +2438,7 @@ function mediumHero(w, v, opts = {}) {
   row.addSpacer();
   if (opts.footer) {
     w.addSpacer();
-    opts.footer(w, "medium");
+    opts.footer(w, "medium", ticks ? 12 : 0);
   }
   return w;
 }
@@ -2372,6 +2502,7 @@ function outageStatus(sched, now = Date.now()) {
 function fmtWhen(ts) {
   const d = new Date(ts);
   const tomorrow = dayKey(d) !== dayKey(new Date());
+  if (tomorrow && d.getHours() === 0 && d.getMinutes() === 0 && d.getTime() - Date.now() < 86400000) return "24:00"; // tonight's midnight
   return `${tomorrow ? `${t("outage.tomorrow").toLowerCase()} ` : ""}${fmtClock(ts).replace(/^\d\d\.\d\d /, "")}`;
 }
 
@@ -2424,20 +2555,171 @@ function outageBarImage(slots, w, h, nowFrac, markerW = 2) {
   return ctx.getImage();
 }
 
+// ── The day as 24 hour cells ──
+// One cell per hour with the hour number inside: red = no light, green = light, amber = possible outage.
+// A cell is split where the state changes inside the hour (half or quarter hours). Past hours are dimmed,
+// the current one is outlined, with a line at the current minute. Solid colours carry their own text colour,
+// so the picture reads the same in light and dark mode.
+const GRID_HEX = { on: "#1F8A3F", off: "#E0453A", maybe: "#FFB000" };
+
+function hourGridImage(slots, width, rows, cellH, nowFrac) {
+  const cols = 24 / rows;
+  const gap = cols > 8 ? 3 : 5;
+  const cw = (width - gap * (cols - 1)) / cols;
+  const height = rows * cellH + (rows - 1) * gap;
+  const ctx = newContext(width, height);
+  const per = slots.length / 24; // sub-slots per hour (2 for half hours, 4 for quarters)
+  const r = Math.min(7, cellH / 4, cw / 4);
+  const fs = Math.max(9, Math.min(cellH * 0.5, cw * 0.56));
+  const nowHour = nowFrac == null ? -1 : Math.floor(nowFrac * 24);
+  ctx.setFont(Font.boldSystemFont(fs));
+  ctx.setTextAlignedCenter();
+  for (let h = 0; h < 24; h++) {
+    const x = (h % cols) * (cw + gap);
+    const y = Math.floor(h / cols) * (cellH + gap);
+    const kinds = slots.slice(Math.round(h * per), Math.round((h + 1) * per));
+    const past = h < nowHour;
+    // runs of equal state inside the hour, painted left to right
+    const runs = [];
+    kinds.forEach((k, i) => {
+      const last = runs[runs.length - 1];
+      if (last && last.k === k) last.n++;
+      else runs.push({ k, i, n: 1 });
+    });
+    for (const run of runs) {
+      const x0 = x + (cw * run.i) / kinds.length;
+      const x1 = x + (cw * (run.i + run.n)) / kinds.length;
+      // a past hour is a pale tint of its colour (works on light and dark backgrounds alike)
+      ctx.setFillColor(new Color(GRID_HEX[run.k] || "#8E8E93", past ? 0.3 : 1));
+      if (runs.length === 1) {
+        const p = new Path();
+        p.addRoundedRect(new Rect(x, y, cw, cellH), r, r);
+        ctx.addPath(p);
+        ctx.fillPath();
+      } else if (past) {
+        ctx.fillRect(new Rect(x0, y, x1 - x0, cellH)); // translucent pieces must not overlap
+      } else {
+        // rounded outer corners: paint to the cell's end, the next run paints over the rest
+        const p = new Path();
+        p.addRoundedRect(new Rect(x0, y, x + cw - x0, cellH), r, r);
+        ctx.addPath(p);
+        ctx.fillPath();
+        if (run.i > 0) ctx.fillRect(new Rect(x0, y, Math.min(r, x1 - x0), cellH));
+      }
+    }
+    const main = kinds[Math.floor((kinds.length - 1) / 2)];
+    ctx.setTextColor(past ? new Color(GRID_HEX[main] || "#8E8E93") : new Color(main === "maybe" ? "#000000" : "#FFFFFF"));
+    ctx.drawTextInRect(String(h), new Rect(x, y + (cellH - fs * 1.22) / 2, cw, fs * 1.3));
+    if (h === nowHour) {
+      const o = new Path();
+      o.addRoundedRect(new Rect(x + 1, y + 1, cw - 2, cellH - 2), r, r);
+      ctx.addPath(o);
+      ctx.setStrokeColor(new Color("#FFFFFF"));
+      ctx.setLineWidth(2.5);
+      ctx.strokePath();
+      // how far into the hour we are: a short blue bar along the bottom edge (never over the number)
+      const done = cw * (nowFrac * 24 - nowHour);
+      ctx.setFillColor(new Color("#0A84FF"));
+      ctx.fillRect(new Rect(x + 3, y + cellH - 4, Math.max(2, done - 6), 3));
+    }
+  }
+  return { image: ctx.getImage(), height };
+}
+
+function addHourGrid(parent, sched, width, rows, cellH) {
+  const now = Date.now();
+  const todayKey = dayKey(new Date(now));
+  const day = ((sched && sched.days) || []).find((d) => d.date === todayKey);
+  if (!day || !day.slots) return false;
+  const g = hourGridImage(day.slots, width, rows, cellH, (now - dayStart(day.date)) / 86400000);
+  const img = parent.addImage(g.image);
+  img.imageSize = new Size(width, g.height);
+  return true;
+}
+
+// "■ є світло  ■ немає  ■ можливо"
+function gridLegend(parent, size) {
+  const row = parent.addStack();
+  row.centerAlignContent();
+  for (const [kind, key] of [["on", "legend.on"], ["off", "legend.off"], ["maybe", "legend.maybe"]]) {
+    const dot = row.addStack();
+    dot.size = new Size(size - 2, size - 2);
+    dot.cornerRadius = 3;
+    dot.backgroundColor = new Color(GRID_HEX[kind]);
+    row.addSpacer(4);
+    addText(row, t(key), size, COLORS.sub, "medium");
+    row.addSpacer(10);
+  }
+  row.addSpacer();
+}
+
 // Today only: tomorrow's bar would be the first thing to go stale, and tomorrow it is "today" anyway.
 // size "s": one line + thin bar (medium widgets); "m": + hour ticks (large list);
-// "l": the large one-station widget — big status line, thick bar, ticks and the outages still ahead.
-function outageFooter(w, sched, width, size = "s") {
+// "l": the large one-station widget — status in big letters and the day as hour cells, sized to `room` pt of height.
+function outageFooter(w, sched, width, size = "s", room = 0) {
   const now = Date.now();
   const line = outageLine(sched, now);
-  const big = size === "l";
+  const todayKey = dayKey(new Date(now));
+  const day = ((sched && sched.days) || []).find((d) => d.date === todayKey);
+  const groupLabel = sched && sched.group ? t("outage.group", { g: sched.group }) : "";
+  if (size === "l") {
+    let [headline, detail] = line.text.split(" · ");
+    const st = outageStatus(sched, now);
+    if (st && st.atLeast && (st.kind === "off" || st.kind === "maybe")) {
+      headline = t(st.kind === "off" ? "outage.offUntil" : "outage.maybeUntil", { time: fmtEdge(st.atLeast) });
+      detail = t("outage.beyondUnknown");
+    }
+    const textW = width - 30;
+    // one line when it stays readable, otherwise two
+    const oneLine = fitSize(headline, 22, textW, "bold", 9) >= 17;
+    const hSize = oneLine ? fitSize(headline, 22, textW, "bold", 17) : fitSize(headline, 21, textW, "bold", 14, 2);
+    const head = w.addStack();
+    head.topAlignContent();
+    addIcon(head, line.icon, 20, line.color);
+    head.addSpacer(8);
+    const hl = addText(head, headline, hSize, COLORS.text, "bold");
+    hl.lineLimit = oneLine ? 1 : 2;
+    hl.minimumScaleFactor = 0.85;
+    head.addSpacer();
+    let used = (oneLine ? 1 : 2) * hSize * 1.22;
+    // second line: when, what is still ahead, the queue
+    const wins = outageWindows(sched, todayKey, now, true) || [];
+    const parts = [detail, wins.length ? `${t("outage.aheadShort")} ${wins.join(", ")}` : null, sched && sched.stale ? t("cachedAt", { time: fmtClock(sched.fetchedAt) }) : null, groupLabel].filter(Boolean);
+    const hasGrid = Boolean(day && day.slots);
+    const rows = room >= 190 ? 4 : 2;
+    const gap = rows === 4 ? 5 : 3;
+    const second = parts.join(" · ");
+    const sSize = fitSize(second, 15, width, "medium", 11.5, 1);
+    const sLines = textWidth(second, sSize, "medium") > width ? 2 : 1;
+    const sH = sLines * sSize * 1.22 + 3;
+    // the second line gives way when the cells would get too small to read
+    const showSecond = !hasGrid || (room - used - 8 - sH - (rows - 1) * gap) / rows >= 22;
+    if (showSecond) {
+      w.addSpacer(3);
+      const tx = addText(w, second, sSize, sched && sched.stale ? COLORS.amber : COLORS.sub, "medium");
+      tx.lineLimit = sLines;
+      tx.minimumScaleFactor = 0.85;
+      used += sH;
+    }
+    if (!hasGrid) return;
+    w.addSpacer(8);
+    used += 8;
+    const legend = rows === 4;
+    const cw = (width - gap * (24 / rows - 1)) / (24 / rows);
+    const cellH = Math.floor(Math.max(18, Math.min(cw * 1.05, 56, (room - used - (legend ? 20 : 0) - (rows - 1) * gap) / rows)));
+    addHourGrid(w, sched, width, rows, cellH);
+    if (legend) {
+      w.addSpacer(6);
+      gridLegend(w, 12);
+    }
+    return;
+  }
   const head = w.addStack();
   head.centerAlignContent();
-  addIcon(head, line.icon, big ? 20 : 10, line.color);
-  head.addSpacer(big ? 8 : 4);
-  const [headline, detail] = big ? line.text.split(" · ") : [line.text];
-  const hl = addText(head, headline, big ? 22 : 11, COLORS.text, big ? "bold" : "semibold");
-  if (big) hl.minimumScaleFactor = 0.75;
+  addIcon(head, line.icon, 10, line.color);
+  head.addSpacer(4);
+  const staleW = sched && sched.stale ? 50 : 0;
+  addFit(head, line.text, 11, width - 14 - staleW - (groupLabel ? textWidth(groupLabel, 10, "medium") + 8 : 0), COLORS.text, "semibold", { min: 8.5 });
   head.addSpacer();
   if (sched && sched.stale) {
     addIcon(head, "clock.fill", 9, COLORS.amber);
@@ -2445,27 +2727,15 @@ function outageFooter(w, sched, width, size = "s") {
     addText(head, fmtClock(sched.fetchedAt), 10, COLORS.amber, "medium"); // last good copy, no network now
     head.addSpacer(6);
   }
-  if (sched && sched.group) addText(head, t("outage.group", { g: sched.group }), 10, COLORS.sub, "medium");
-  const todayKey = dayKey(new Date(now));
-  const day = ((sched && sched.days) || []).find((d) => d.date === todayKey);
-  if (big) {
-    // second line: "через 2 год 40 хв" and/or what is still ahead today
-    const wins = outageWindows(sched, todayKey, now, true) || [];
-    const parts = [detail, wins.length ? `${t("outage.aheadShort")} ${wins.join(", ")}` : null].filter(Boolean);
-    if (parts.length) {
-      w.addSpacer(3);
-      const tx = addText(w, parts.join(" · "), 15, COLORS.sub, "medium");
-      tx.minimumScaleFactor = 0.7;
-    }
-  }
+  if (groupLabel) addText(head, groupLabel, 10, COLORS.sub, "medium");
   if (!day || !day.slots) return; // the status line already says why (emergency, waiting, no data)
-  w.addSpacer(big ? 10 : 3);
-  const bh = big ? 20 : size === "m" ? 10 : 8;
-  const img = w.addImage(outageBarImage(day.slots, width, bh, (now - dayStart(day.date)) / 86400000, big ? 3 : 2));
+  w.addSpacer(3);
+  const bh = size === "m" ? 12 : 9;
+  const img = w.addImage(outageBarImage(day.slots, width, bh, (now - dayStart(day.date)) / 86400000, 2));
   img.imageSize = new Size(width, bh);
-  if (size !== "s") {
-    w.addSpacer(2);
-    hourTicks(w, width, big ? 11 : 9, COLORS.sub, "medium");
+  if (size === "m" || room >= 12) {
+    w.addSpacer(1);
+    hourTicks(w, width, 9, COLORS.sub, "medium");
   }
 }
 
@@ -2700,22 +2970,24 @@ function chartCard(w, v, history, width, chartH) {
 }
 
 function largeHero(w, v, opts = {}) {
-  const inner = widgetSizes().wide - 24;
+  const box = opts.box || widgetBox("large");
+  const inner = box.w - 24;
+  const roomy = Boolean(opts.footer); // no charge chart → bigger numbers
   w.setPadding(14, 12, 14, 12);
   heroHeader(w, v);
   w.addSpacer(10);
+  // the ring gives way on short widgets so the hour cells stay readable
+  const ringSize = box.tall ? 124 : roomy && box.h < 330 ? 70 : roomy && box.h < 370 ? 86 : 104;
   const row = w.addStack();
   row.centerAlignContent();
-  ring(row, v, 104, 10, 30);
+  ring(row, v, ringSize, Math.round(ringSize / 10.5), Math.round(ringSize * 0.29));
   row.addSpacer(16);
   const info = row.addStack();
   info.layoutVertically();
-  heroHeadline(info, v, 28);
+  heroHeadline(info, v, box.tall ? 34 : 28, inner - ringSize - 16);
   row.addSpacer();
   w.addSpacer(12);
   const stored = storedOf(v);
-  // without the charge chart there is room: bigger numbers, units small beside them
-  const roomy = Boolean(opts.footer);
   const tiles = w.addStack();
   tiles.spacing = 8;
   const unitW = (inner - 16) / 10; // in / out / stored = 3 : 3 : 4 — "кВт·год" needs the width
@@ -2723,14 +2995,25 @@ function largeHero(w, v, opts = {}) {
     const i = text.lastIndexOf(" ");
     return i === -1 ? [text, ""] : [text.slice(0, i), text.slice(i + 1)];
   };
-  for (const [label, value, icon, color, span] of [
+  const tileDefs = [
     [t("in"), fmtW(v.inW), "arrow.down.to.line.compact", COLORS.blue, 3],
     [t("out"), fmtW(v.outW), "arrow.up.to.line.compact", COLORS.orange, 3],
     [t("stored"), stored != null ? `≈ ${fmtWh(stored)}` : "—", "battery.100", COLORS.green, 4],
-  ]) {
+  ];
+  // one number size for all three tiles: the largest at which every value fits its tile
+  const unitSizeOf = (unit, content) => (unit ? fitSize(unit, 12, content * 0.5, "semibold", 9) : 0);
+  const numMax = Math.min(...tileDefs.map(([, value, , , span]) => {
+    const content = Math.floor(unitW * span) - 20;
+    const [number, unit] = split(value.replace("≈ ", "≈"));
+    const uw = unit ? textWidth(unit, unitSizeOf(unit, content), "semibold") + 3 : 0;
+    return fitSize(number, box.tall ? 28 : box.h < 330 ? 20 : 24, content - uw, "bold", 13);
+  }));
+  for (const [label, value, icon, color, span] of tileDefs) {
+    const tileW = Math.floor(unitW * span);
+    const content = tileW - 20;
     const tile = tiles.addStack();
     tile.layoutVertically();
-    tile.size = new Size(Math.floor(unitW * span), 0);
+    tile.size = new Size(tileW, 0);
     tile.backgroundColor = COLORS.card;
     tile.cornerRadius = 12;
     tile.setPadding(roomy ? 10 : 8, 10, roomy ? 10 : 8, 10);
@@ -2738,28 +3021,34 @@ function largeHero(w, v, opts = {}) {
     top.centerAlignContent();
     addIcon(top, icon, roomy ? 11 : 9, color);
     top.addSpacer(4);
-    addText(top, label, roomy ? 13 : 10, COLORS.sub, "medium");
+    addFit(top, label, roomy ? 13 : 10, content - (roomy ? 15 : 13), COLORS.sub, "medium");
     top.addSpacer();
     tile.addSpacer(roomy ? 4 : 2);
     if (!roomy) {
-      addText(tile, value, 15, COLORS.text, "semibold");
+      addFit(tile, value, 15, content, COLORS.text, "semibold");
       continue;
     }
     const [number, unit] = split(value.replace("≈ ", "≈"));
-    const row = tile.addStack();
-    row.bottomAlignContent();
-    addText(row, number, 24, COLORS.text, "bold");
+    const unitSize = unitSizeOf(unit, content);
+    const unitWd = unit ? textWidth(unit, unitSize, "semibold") + 3 : 0;
+    const line = tile.addStack();
+    line.bottomAlignContent();
+    const nt = addText(line, number, numMax, COLORS.text, "bold");
+    nt.minimumScaleFactor = 0.85;
+    void unitWd;
     if (unit) {
-      row.addSpacer(3);
-      const u = addText(row, unit, 12, COLORS.sub, "semibold");
-      u.minimumScaleFactor = 0.8;
+      line.addSpacer(3);
+      const u = addText(line, unit, unitSize, COLORS.sub, "semibold");
+      u.minimumScaleFactor = 1;
     }
-    row.addSpacer();
+    line.addSpacer();
   }
   if (opts.footer) {
     // with a schedule, when the light goes off matters more than the last hours' charge curve
+    const tilesH = 20 + 16 + 4 + numMax * 1.22;
+    const room = box.h - 28 - 18 - 10 - ringSize - 12 - tilesH - 12 - 4;
     w.addSpacer();
-    opts.footer(w, "hero");
+    opts.footer(w, "hero", room);
     return w;
   }
   w.addSpacer(10);
@@ -2994,9 +3283,17 @@ function inlineWidget(w, views) {
   return w;
 }
 
+// Widget parameter "2" or "1,3": the stations with those menu positions (hidden ones can't be picked).
+function pickViews(views, param) {
+  const nums = String(param || "").split(/[\s,;]+/).map((x) => parseInt(x, 10)).filter((n) => Number.isFinite(n));
+  if (!nums.length || !/^[\d\s,;]+$/.test(String(param || "").trim())) return [];
+  const byIndex = (n) => views.find((v) => (v.index != null ? v.index === n : views.indexOf(v) === n - 1));
+  return [...new Set(nums)].map(byIndex).filter(Boolean);
+}
+
 function pickSingle(views, param) {
-  const n = parseInt(String(param || "").trim(), 10);
-  return Number.isFinite(n) && n >= 1 && n <= views.length ? views[n - 1] : null;
+  const picked = pickViews(views, param);
+  return picked.length === 1 ? picked[0] : null;
 }
 
 // ───────────────────────── large-text mode ─────────────────────────
@@ -3169,13 +3466,30 @@ function bigWidget(w, views, family, opts) {
   return w;
 }
 
-function buildWidget(allViews, family, opts0 = {}) {
-  let opts = opts0;
+// Scriptable keeps adding sizes (extra large portrait on iOS 27): map anything unknown to the nearest layout.
+function normalizeFamily(family) {
+  const f = String(family || "");
+  if (["small", "medium", "large", "accessoryInline", "accessoryCircular", "accessoryRectangular"].includes(f)) return f;
+  if (/^accessory/i.test(f)) return "accessoryRectangular";
+  if (/large/i.test(f)) return "large";
+  if (/small/i.test(f)) return "small";
+  return "medium";
+}
+
+function buildWidget(allViews, family0, opts0 = {}) {
+  const family = normalizeFamily(family0);
+  let opts = Object.assign({}, opts0, { box: widgetBox(family0) });
   const w = new ListWidget();
   const regular = Date.now() + (opts.refreshMin || 5) * 60000;
   const change = opts.outage ? outageNextChange(opts.outage) : null; // flip right when the light goes off / comes back
   w.refreshAfterDate = new Date(change && change > Date.now() && change < regular ? change + 15000 : regular);
   const accessory = String(family || "").startsWith("accessory");
+  try {
+    // a tap opens the script, which fetches fresh data and shows it (then the menu)
+    w.url = `${URLScheme.forRunningScript()}?act=refresh&fam=${encodeURIComponent(family)}`;
+  } catch (_) {
+    // previews outside Scriptable's widget context
+  }
   if (!accessory) w.backgroundColor = COLORS.bg;
   if (!accessory && (opts.big || /^big$/i.test(String(opts.param || "").trim()))) {
     // stations in use first, like the regular widget
@@ -3195,8 +3509,10 @@ function buildWidget(allViews, family, opts0 = {}) {
   // once a real station is set up, demo placeholders disappear: sample numbers must not mix with real ones
   const real = allViews.filter((v) => !v.demo);
   let views = real.length ? real : allViews;
+  const several = pickViews(allViews, opts.param); // "1,3" → exactly these, in this order
+  if (several.length > 1) views = several;
   // "active only": just the stations in use; when nothing is in use, show them all rather than nothing
-  const wantAll = opts.show === "all" || /^all$/i.test(String(opts.param || "").trim());
+  const wantAll = several.length > 1 || opts.show === "all" || /^all$/i.test(String(opts.param || "").trim());
   if (!pinned && !wantAll) {
     const active = activeViews(views);
     if (active.length) views = active;
@@ -3204,7 +3520,7 @@ function buildWidget(allViews, family, opts0 = {}) {
   const hero = pinned || (views.length === 1 ? views[0] : null); // one station → it fills the widget
   if (opts.outage) {
     const { wide } = widgetSizes();
-    opts = Object.assign({}, opts, { footer: (box, fam) => outageFooter(box, opts.outage, fam === "medium" ? wide - 28 : wide - 24, fam === "hero" ? "l" : fam === "large" ? "m" : "s") });
+    opts = Object.assign({}, opts, { footer: (stack, fam, room) => outageFooter(stack, opts.outage, fam === "medium" ? wide - 28 : wide - 24, fam === "hero" ? "l" : fam === "large" ? "m" : "s", room || 0) });
   }
   switch (family) {
     case "accessoryInline": return inlineWidget(w, hero ? [hero] : views);
@@ -3227,18 +3543,59 @@ async function info(title, message) {
   await a.presentAlert();
 }
 
+// Text input. Normally an Alert with text fields; Scriptable 1.8 can hand back null instead of what was
+// typed, so the value is also read from the TextField object, and if both are null the same form is shown
+// as a small web page — typing must never depend on one API working.
+let ALERT_INPUT_BROKEN = false;
+
 async function form(title, message, fields, okLabel = t("save")) {
+  if (ALERT_INPUT_BROKEN) return webForm(title, message, fields, okLabel);
   const a = new Alert();
   a.title = title;
   a.message = message;
-  for (const f of fields) {
-    if (f.secure) a.addSecureTextField(f.placeholder, f.value || "");
-    else a.addTextField(f.placeholder, f.value == null ? "" : String(f.value));
-  }
+  const tfs = fields.map((f) => (f.secure ? a.addSecureTextField(f.placeholder, f.value || "") : a.addTextField(f.placeholder, f.value == null ? "" : String(f.value))));
   a.addAction(okLabel);
   a.addCancelAction(t("cancel"));
   if ((await a.presentAlert()) === -1) return null;
-  return fields.map((_, i) => a.textFieldValue(i).trim());
+  const values = fields.map((_, i) => {
+    let v = null;
+    try {
+      v = a.textFieldValue(i);
+    } catch (_) {
+      // fall through to the TextField object
+    }
+    if (v == null && tfs[i] && typeof tfs[i].text === "string") v = tfs[i].text;
+    return v;
+  });
+  if (values.some((v) => v == null)) {
+    ALERT_INPUT_BROKEN = true; // for the rest of this run, go straight to the web form
+    return webForm(title, message, fields, okLabel);
+  }
+  return values.map((v) => String(v).trim());
+}
+
+// The same form as a web page in a sheet: fill in, tap the button, close the sheet.
+async function webForm(title, message, fields, okLabel) {
+  const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const inputs = fields.map((f, i) => `<input id="f${i}" type="${f.secure ? "password" : "text"}" placeholder="${esc(f.placeholder)}" value="${esc(f.value)}" autocapitalize="off" autocorrect="off" spellcheck="false">`).join("");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>:root{color-scheme:light dark}body{font:17px -apple-system,system-ui;margin:0;padding:24px 18px}h1{font-size:22px;margin:0 0 8px}p{color:#888;margin:0 0 16px;white-space:pre-wrap}
+input{display:block;width:100%;box-sizing:border-box;font:inherit;padding:12px;margin:0 0 12px;border:1px solid #8886;border-radius:10px;background:transparent;color:inherit}
+button{display:block;width:100%;font:600 17px -apple-system;padding:13px;border:0;border-radius:12px;background:#0a84ff;color:#fff}#done{display:none;text-align:center;font-size:19px;padding-top:30%}</style></head>
+<body><div id="form"><h1>${esc(title)}</h1><p>${esc(message)}</p>${inputs}<button id="ok">${esc(okLabel)}</button></div><div id="done">✅ ${esc(t("webform.close"))}</div>
+<script>window.__ok=false;document.getElementById("ok").onclick=function(){window.__ok=true;document.getElementById("form").style.display="none";document.getElementById("done").style.display="block";document.activeElement&&document.activeElement.blur()};var f=document.getElementById("f0");f&&f.focus();</script></body></html>`;
+  const wv = new WebView();
+  await wv.loadHTML(html);
+  await wv.present(false);
+  let res = null;
+  try {
+    res = await wv.evaluateJavaScript(`JSON.stringify({ok:window.__ok,v:[${fields.map((_, i) => `document.getElementById("f${i}").value`).join(",")}]})`, false);
+  } catch (_) {
+    return null;
+  }
+  const parsed = typeof res === "string" ? JSON.parse(res) : res;
+  if (!parsed || !parsed.ok) return null; // closed without the button = cancel
+  return parsed.v.map((v) => String(v == null ? "" : v).trim());
 }
 
 async function choose(title, message, labels) {
@@ -3536,6 +3893,10 @@ async function editDevice(cfg, idx) {
   const actions = [];
   const labels = [];
   const add = (label, fn) => { labels.push(label); actions.push(fn); };
+  add(d.hidden ? t("dev.turnOn") : t("dev.turnOff"), () => {
+    if (d.hidden) delete d.hidden;
+    else d.hidden = true;
+  });
   add(t("dev.basics"), () => editBasics(d));
   add(t("dev.source", { label: typeLabel(d.type) }), () => chooseType(d));
   if (provider.setup) add(provider.oauth ? t("dev.oauthConnect") : t("dev.connect"), () => provider.setup(d));
@@ -3580,10 +3941,10 @@ function liveOutage(sched) {
   if (!sched) return null;
   const line = outageLine(sched);
   const todayKey = dayKey(new Date());
-  const tone = { [COLORS.red]: "off", [COLORS.amber]: "maybe", [COLORS.green]: "on" };
+  const tone = line.color === COLORS.red ? "off" : line.color === COLORS.amber ? "maybe" : line.color === COLORS.green ? "on" : "none";
   return {
     text: line.text,
-    tone: tone[line.color] || "none",
+    tone,
     group: sched.group ? t("outage.group", { g: sched.group }) : "",
     stale: sched.stale ? fmtClock(sched.fetchedAt) : "",
     days: (sched.days || []).filter((d) => d.date === todayKey).map((d) => ({
@@ -3819,7 +4180,7 @@ async function liveMode(cfg) {
     force = false;
     poke = false;
     const ctx = { dirty: false, live: true, force: forced };
-    const devices = cfg.devices.slice(0, MAX_DEVICES);
+    const devices = usedDevices(cfg).map((x) => x.dev);
     const outageDue = forced || Date.now() - outageAt > 5 * 60 * 1000; // the schedule changes rarely
     await Promise.all([
       outageDue ? loadOutage(cfg, ctx).then((o) => { outage = o; outageAt = Date.now(); }) : null,
@@ -3947,14 +4308,24 @@ async function outageAddressFlow(cfg) {
 
 // Pick from a list: short lists directly, long ones after typing a few letters.
 async function pickFiltered(items, label, title, note, ph) {
+  const MAX_SHEET = 40; // a sheet scrolls fine with this many rows
   let list = items;
-  while (list.length > 12) {
+  for (let tries = 0; list.length > MAX_SHEET; tries++) {
+    if (tries >= 5) return null; // never an endless prompt
     const v = await form(title, note || "", [{ placeholder: ph, value: "" }], t("outage.find"));
     if (!v) return null;
     const q = v[0].toLowerCase().replace(/^(вул|просп|пров|пл|бульв|м|с|смт|сел)\.?\s+/i, "").trim();
+    if (!q) {
+      await info(title, t("outage.typeSome"));
+      continue;
+    }
     const found = items.filter((x) => label(x).toLowerCase().includes(q));
     if (!found.length) {
       await info(t("outage.notFound"), note || "");
+      continue;
+    }
+    if (found.length > MAX_SHEET) {
+      await info(title, t("outage.tooMany", { n: found.length }));
       continue;
     }
     list = found;
@@ -3969,7 +4340,7 @@ async function kiroeAddressFlow(cfg) {
   try {
     const session = await kiroeOpenSession();
     if (!session.offices.length) throw new Error(t("kiroe.noOffices"));
-    const office = await pickFiltered(session.offices, (x) => x.name, t("kiroe.pickOffice"), null, "");
+    const office = await pickFiltered(session.offices, (x) => x.name, t("kiroe.pickOffice"), t("kiroe.officeNote"), t("kiroe.pickOffice"));
     if (!office) return;
     const cities = await kiroeCities(office.id, session);
     const cityLabel = (c) => `${c.CityType ? `${c.CityType}. ` : ""}${c.CityName}`;
@@ -4006,7 +4377,51 @@ async function kiroeAddressFlow(cfg) {
     await info(t("outage.foundTitle", { g: cfg.outage.group }), t("kiroe.foundNote", { addr }));
   } catch (e) {
     await info(t("setup.connectFailed"), e.message);
+    return "failed";
   }
+}
+
+// Which stations are in use (tap to switch each on or off) and whether idle ones are shown.
+async function chooseStations(cfg) {
+  for (;;) {
+    const labels = cfg.devices.map((d) => `${d.hidden ? "⬜️" : "✅"} ${d.name}`);
+    labels.push(t("show.mode", { mode: t(cfg.show === "all" ? "show.all" : "show.active") }));
+    const a = new Alert();
+    a.title = t("show.title");
+    a.message = t("show.note");
+    labels.forEach((l) => a.addAction(l));
+    a.addCancelAction(t("done"));
+    const i = await a.presentSheet();
+    if (i === -1) break;
+    if (i < cfg.devices.length) {
+      const d = cfg.devices[i];
+      if (d.hidden) delete d.hidden;
+      else d.hidden = true;
+    } else cfg.show = cfg.show === "all" ? "active" : "all";
+    saveConfig(cfg);
+  }
+}
+
+// Manual refresh: fetch everything now and show it. The home-screen widgets redraw from these fresh readings
+// the next time iOS reloads them — normally right after leaving the app, but that moment is iOS's call.
+async function refreshNow(cfg, family) {
+  const octx = { dirty: false, force: true };
+  const [views, outage] = await Promise.all([loadAll(cfg), loadOutage(cfg, octx)]);
+  if (octx.dirty) saveConfig(cfg);
+  writeJsonFile(VIEWS_FILE, { lang: cfg.lang, refreshMin: cfg.refreshMin, show: cfg.show, big: cfg.big, views, family: readJsonFile(VIEWS_FILE).family || "" });
+  try {
+    await checkAlerts(cfg, views);
+  } catch (_) {
+    // never blocks the refresh
+  }
+  const fam = ["small", "medium", "large"].includes(normalizeFamily(family)) ? normalizeFamily(family) : "large";
+  const w = buildWidget(views, fam, { refreshMin: cfg.refreshMin, show: cfg.show, big: cfg.big, history: readJsonFile(HISTORY_FILE), outage });
+  try {
+    Script.setWidget(w); // asks Scriptable to hand the fresh picture to the widgets where it supports that
+  } catch (_) {
+    // preview only
+  }
+  await (fam === "small" ? w.presentSmall() : fam === "medium" ? w.presentMedium() : w.presentLarge());
 }
 
 async function chooseOutageProvider(cfg, current) {
@@ -4030,9 +4445,11 @@ async function setupOutage(cfg) {
   const actions = [];
   const labels = [];
   const add = (label, fn) => { labels.push(label); actions.push(fn); };
-  add(t("outage.provider", { p: t(`prov.${provider}`) }), () => chooseOutageProvider(cfg, provider));
-  const addressFlow = () => (kiroe ? kiroeAddressFlow(cfg) : outageAddressFlow(cfg));
-  add(o.group ? t("outage.changeAddress") : t("outage.setAddress"), addressFlow);
+  add(t("outage.provider", { p: t(`prov.${provider}`) }), async () => {
+    if (!(await chooseOutageProvider(cfg, provider))) return;
+    saveConfig(cfg);
+    await setupOutage(cfg); // straight on to the address / queue of the new provider
+  });
   const enterGroup = async () => {
     const v = await form(t("outage.groupTitle"), t(kiroe ? "outage.groupNoteKiroe" : "outage.groupNote"), [{ placeholder: t("outage.groupPh"), value: o.group || "" }]);
     if (!v) return;
@@ -4043,12 +4460,13 @@ async function setupOutage(cfg) {
     } else if (/^\d+(\.\d+)?$/.test(g)) cfg.outage = { enabled: true, group: g.includes(".") ? g : `${g}.1` };
     else await info(t("outage.groupTitle"), t("outage.badGroup"));
   };
-  if (kiroe && !o.group) {
-    // first kiroe setup: straight to the address
-    await addressFlow();
-    saveConfig(cfg);
-    return;
-  }
+  const addressFlow = async () => {
+    if (!kiroe) return outageAddressFlow(cfg);
+    // the address search depends on the site's page layout; when it fails, the queue can still be typed in
+    if ((await kiroeAddressFlow(cfg)) === "failed" && (await choose(t("outage.groupTitle"), t("kiroe.manualNote"), [t("outage.setGroup")])) === 0) await enterGroup();
+    return null;
+  };
+  add(o.group ? t("outage.changeAddress") : t("outage.setAddress"), addressFlow);
   add(t("outage.setGroup"), enterGroup);
   if (o.group) {
     add(o.enabled === false ? t("alerts.enable") : t("alerts.disable"), () => { cfg.outage.enabled = o.enabled === false; });
@@ -4064,14 +4482,28 @@ async function setupOutage(cfg) {
         sched && sched.error ? sched.error : null,
       ].filter(Boolean).join("\n"));
     });
-    if (kiroe) {
-      add(t("menu.kiroeLog"), async () => {
-        const list = (readJsonFile(KIROE_LOG_FILE).list || []).slice().reverse();
-        const text = [t("kiroe.log"), ...list.map((x) => `${fmtClock(x.at)} ${x.endpoint} #${x.attempt} HTTP ${x.status} · сесія ${x.sessionAgeS}s\n${x.body}`)].join("\n\n");
-        Pasteboard.copyString(text); // easy to paste into a chat
-        await QuickLook.present(text, true);
-      });
-    }
+    add(t("menu.outageDiag"), async () => {
+      const sched = await loadOutage(cfg, { dirty: false, force: true });
+      const bar = (d) => (d.slots ? d.slots.map((x) => (x === "off" ? "#" : x === "maybe" ? "?" : ".")).join("") : "(no slots)");
+      const report = {
+        version: VERSION,
+        now: new Date().toString(),
+        provider,
+        group: cfg.outage.group, // the address itself is left out
+        widgetFamily: readJsonFile(VIEWS_FILE).family || null, // as Scriptable named the last drawn widget
+        screen: (() => { try { const z = Device.screenSize(); return `${z.width}x${z.height}`; } catch (_) { return null; } })(),
+        line: outageLine(sched).text,
+        stale: Boolean(sched && sched.stale),
+        error: (sched && sched.error) || null,
+        fetchedAt: sched && sched.fetchedAt ? new Date(sched.fetchedAt).toString() : null,
+        days: ((sched && sched.days) || []).map((d) => `${d.date} ${d.status} ${bar(d)}`),
+        raw: (sched && sched.raw) ?? null,
+        kiroeLog: kiroe ? (readJsonFile(KIROE_LOG_FILE).list || []).slice(-6).map((x) => `${fmtClock(x.at)} ${x.endpoint} #${x.attempt} HTTP ${x.status} session ${x.sessionAgeS}s ${x.body}`) : undefined,
+      };
+      const text = JSON.stringify(report, null, 1);
+      Pasteboard.copyString(text); // ready to paste into a chat
+      await QuickLook.present(text, true);
+    });
   }
   const current = o.group
     ? t("outage.current", { addr: o.street ? `${o.street}, ${o.house}` : t("outage.manual"), g: o.group })
@@ -4127,7 +4559,9 @@ async function fetchUpdate(cfg) {
 
 function installUpdate(code) {
   const path = module.filename;
+  if (!path || !/\.js$/i.test(path)) throw new Error(t("update.noPath"));
   const fm = FileManager.local().isFileStoredIniCloud(path) ? FileManager.iCloud() : FileManager.local();
+  if (!fm.fileExists(path)) throw new Error(t("update.noPath"));
   fm.writeString(path, code);
 }
 
@@ -4191,12 +4625,13 @@ async function appMenu(cfg) {
     const actions = [];
     const labels = [];
     const add = (label, fn) => { labels.push(label); actions.push(fn); };
+    add(t("menu.refreshNow"), () => refreshNow(cfg, "large"));
     add(t("live.menu"), () => liveMode(cfg));
     add(t("menu.previewMedium"), () => preview(cfg, "medium"));
     add(t("menu.previewSmall"), () => preview(cfg, "small"));
     add(t("menu.previewLarge"), () => preview(cfg, "large"));
     add(t("menu.previewLock"), () => preview(cfg, "accessoryRectangular"));
-    cfg.devices.forEach((d, i) => add(`⚙️ ${d.name} — ${typeLabel(d.type)}`, () => editDevice(cfg, i)));
+    cfg.devices.forEach((d, i) => add(`${d.hidden ? "🚫" : "⚙️"} ${d.name} — ${d.hidden ? t("dev.off") : typeLabel(d.type)}`, () => editDevice(cfg, i)));
     if (cfg.devices.length < MAX_DEVICES) {
       add(t("menu.add"), async () => {
         const d = { id: randomString(10), name: t("newDevice", { n: cfg.devices.length + 1 }), type: "demo", demo: { soc: 50 } };
@@ -4212,13 +4647,10 @@ async function appMenu(cfg) {
       if (i !== -1) cfg.refreshMin = opts[i];
       saveConfig(cfg);
     });
-    add(t("menu.show", { mode: t(cfg.show === "all" ? "show.all" : "show.active") }), async () => {
-      const i = await choose(t("show.title"), t("show.note"), [t("show.active"), t("show.all")]);
-      if (i !== -1) cfg.show = i === 0 ? "active" : "all";
-      saveConfig(cfg);
-    });
+    const usedCount = cfg.devices.filter((d) => !d.hidden).length;
+    add(t("menu.show", { mode: `${t(cfg.show === "all" ? "show.all" : "show.active")} · ${usedCount}/${cfg.devices.length}` }), () => chooseStations(cfg));
     const og = cfg.outage && cfg.outage.group;
-    add(t("menu.outage", { status: !og ? t("outage.notSet") : cfg.outage.enabled === false ? t("alerts.off") : t("outage.group", { g: og }) }), () => setupOutage(cfg));
+    add(t("menu.outage", { status: !og ? (cfg.outage && cfg.outage.provider ? `${t(`prov.${cfg.outage.provider}`)} — ${t("outage.notSet")}` : t("outage.notSet")) : cfg.outage.enabled === false ? t("alerts.off") : t("outage.group", { g: og }) }), () => setupOutage(cfg));
     const al = cfg.alerts;
     add(t("alerts.menu", { status: al.enabled ? `≤${al.low}% · ≤${al.critical}%` : t("alerts.off") }), () => editAlerts(cfg));
     add(t("menu.big", { status: cfg.big ? t("big.statusOn") : t("alerts.off") }), async () => {
@@ -4259,25 +4691,65 @@ async function appMenu(cfg) {
 
 // ───────────────────────── entry ─────────────────────────
 
+// One spoken-length answer: the light, then every real station. Used when Shortcuts or Siri runs the script.
+async function summaryText() {
+  let cfg;
+  let views = [];
+  try {
+    cfg = loadConfig(true);
+    views = (await loadAll(cfg)).filter((v) => !v.demo);
+  } catch (_) {
+    cfg = { outage: readJsonFile(PUBLIC_FILE).outage || null, lang: readJsonFile(PUBLIC_FILE).lang }; // phone locked: the schedule only
+  }
+  LANG = resolveLang(cfg.lang);
+  const parts = [];
+  const sched = await loadOutage(cfg, { dirty: false });
+  if (sched) parts.push(`${outageLine(sched).text}.`);
+  for (const v of views) {
+    if (isBroken(v) || v.soc == null) continue;
+    const time = timeText(v);
+    const rest = time ? `, ${v.minutesKind === "toFull" ? `${t("toFull")} ${time}` : `${t("toEmpty")} ${time}`}` : `, ${stateLabel(v).toLowerCase()}`;
+    parts.push(`${t("say.station", { name: v.name, soc: v.soc, rest })}.`);
+  }
+  return parts.join(" ") || t("say.noStations");
+}
+
 async function main() {
   const inWidget = config.runsInWidget || config.runsInAccessoryWidget;
   LANG = resolveLang("auto");
+  // Scriptable 1.8.2+ reports runsInApp = false when Shortcuts runs the script in the background
+  if (!inWidget && (config.runsWithSiri || config.runsInApp === false) && !config.runsInNotification) {
+    const text = await summaryText();
+    Script.setShortcutOutput(text);
+    return;
+  }
   if (!inWidget) {
     const cfg = loadConfig(false);
     LANG = resolveLang(cfg.lang);
     // opened in the app: look for a newer version at most once a day
     if (cfg.updateUrl && Date.now() - (readJsonFile(UPDATE_FILE).checkedAt || 0) > 24 * 3600 * 1000 && (await checkUpdate(cfg, false))) return;
+    const q = (args && args.queryParameters) || {};
+    if (q.act === "refresh") {
+      // opened by a tap on a widget
+      try {
+        await refreshNow(cfg, q.fam);
+      } catch (e) {
+        await info(t("menu.refreshNow"), String((e && e.message) || e));
+      }
+    }
     await appMenu(cfg);
     return;
   }
   let w;
+  let updateUrl = readJsonFile(PUBLIC_FILE).updateUrl; // the copy readable while the phone is locked
   try {
     const cfg = loadConfig(true);
+    updateUrl = cfg.updateUrl;
     LANG = resolveLang(cfg.lang);
     const octx = { dirty: false };
     const [views, outage] = await Promise.all([loadAll(cfg), loadOutage(cfg, octx)]);
     if (octx.dirty) saveConfig(cfg);
-    writeJsonFile(VIEWS_FILE, { lang: cfg.lang, refreshMin: cfg.refreshMin, show: cfg.show, big: cfg.big, views });
+    writeJsonFile(VIEWS_FILE, { lang: cfg.lang, refreshMin: cfg.refreshMin, show: cfg.show, big: cfg.big, views, family: String(config.widgetFamily || "") });
     w = buildWidget(views, config.widgetFamily, { param: args.widgetParameter, refreshMin: cfg.refreshMin, show: cfg.show, big: cfg.big, history: readJsonFile(HISTORY_FILE), outage });
     try {
       await checkAlerts(cfg, views);
@@ -4316,7 +4788,7 @@ async function main() {
   }
   Script.setWidget(w);
   try {
-    await noticeUpdate(readJsonFile(PUBLIC_FILE).updateUrl); // after the widget is set: never delays a render
+    await noticeUpdate(updateUrl); // after the widget is set: never delays a render
   } catch (_) {
     // next week
   }
